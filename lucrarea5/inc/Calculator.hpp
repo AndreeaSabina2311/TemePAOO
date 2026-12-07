@@ -2,11 +2,12 @@
 #define CALCULATOR_HPP
 
 #include <iostream>
+#include <memory>  
+#include <utility> 
 
 // CLASA DE BAZA: Calculator
 class Calculator {
 private:
-
     double* rezultat;
     int numarOperatii;
 
@@ -19,7 +20,7 @@ public:
         delete rezultat;
     }
 
-    // COPY CONSTRUCTOR 
+    // COPY CONSTRUCTOR
     Calculator(const Calculator& rhs)
         : rezultat(new double(*rhs.rezultat)), numarOperatii(rhs.numarOperatii) {
     }
@@ -118,10 +119,10 @@ public:
     CalculatorCuMemorie& operator=(const CalculatorCuMemorie& rhs) {
         // ITEM 12: Apelam operatorul= al clasei de baza pentru a copia partea comuna
         Calculator::operator=(rhs);
-
+        
         // ITEM 12: Copiem membrul propriu al clasei derivate
         memorieSalvata = rhs.memorieSalvata;
-
+        
         // ITEM 10: Returnam referinta la *this
         return *this;
     }
@@ -142,4 +143,69 @@ public:
     }
 };
 
-#endif 
+// ITEM 13: Use objects to manage resources (RAII si Smart Pointers)
+
+inline Calculator* createCalculator(double valoareInitiala) {
+    return new Calculator(valoareInitiala);
+}
+
+// ITEM 14: Think carefully about copying behavior in resource-managing classes
+
+struct CalculatorMutex {
+    bool esteBlocat;
+
+    CalculatorMutex() : esteBlocat(false) {}
+};
+
+inline void lock(CalculatorMutex* pm) {
+    if (pm != nullptr) {
+        pm->esteBlocat = true;
+        std::cout << "[Mutex] Resursa a fost BLOCATA (lock).\n";
+    }
+}
+
+inline void unlock(CalculatorMutex* pm) {
+    if (pm != nullptr) {
+        pm->esteBlocat = false;
+        std::cout << "[Mutex] Resursa a fost DEBLOCATA (unlock).\n";
+    }
+}
+
+// Strategia 1 din Item 14: INTERZICEREA COPIERII (Prohibit copying)
+
+class CalculatorLock {
+private:
+    CalculatorMutex* mutexPtr;
+
+public:
+    explicit CalculatorLock(CalculatorMutex* pm) : mutexPtr(pm) {
+        lock(mutexPtr); // Achizitionam resursa in constructor (RAII)
+    }
+
+    ~CalculatorLock() {
+        unlock(mutexPtr); // Eliberam resursa automat in destructor
+    }
+
+    // Interzicem explicit copierea
+    CalculatorLock(const CalculatorLock&) = delete;
+    CalculatorLock& operator=(const CalculatorLock&) = delete;
+};
+
+// Strategia 2 din Item 14: NUMARAREA REFERINTELOR (Reference-counting)
+
+class SharedCalculatorLock {
+private:
+    std::shared_ptr<CalculatorMutex> mutexPtr;
+
+public:
+    // Pasam functia 'unlock' ca deleter personalizat in loc de delete-ul implicit
+    explicit SharedCalculatorLock(CalculatorMutex* pm) : mutexPtr(pm, unlock) {
+        lock(mutexPtr.get()); // Blocam mutex-ul la crearea primului obiect
+    }
+
+    long getNumarProprietari() const {
+        return mutexPtr.use_count();
+    }
+};
+
+#endif // CALCULATOR_HPP
